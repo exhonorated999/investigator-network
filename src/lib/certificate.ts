@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { evaluationFor } from "@/lib/evaluation-config";
+import { courseProgress } from "@/lib/completion";
 
 /**
  * Certificate issuance. Issuance is idempotent (unique userId+courseId).
@@ -38,53 +39,20 @@ export async function isCourseComplete(
 ): Promise<boolean> {
   const allUnits = await prisma.unit.findMany({
     where: { section: { courseId } },
-    select: { id: true, type: true, completionRule: true },
+    select: { id: true, type: true, completionRule: true, data: true },
   });
   if (allUnits.length === 0) return false;
-
-  // Units flagged completionRule="OPTIONAL" (e.g. recommended-viewing bonus
-  // videos) never count toward completion or block the certificate.
-  const units = allUnits.filter((u) => u.completionRule !== "OPTIONAL");
-  if (units.length === 0) return false;
 
   const completeRows = await prisma.unitProgress.findMany({
     where: {
       userId,
       status: "COMPLETE",
-      unitId: { in: units.map((u) => u.id) },
+      unitId: { in: allUnits.map((u) => u.id) },
     },
     select: { unitId: true },
   });
   const done = new Set(completeRows.map((r) => r.unitId));
-
-  const liveUnits = units.filter((u) => u.type === "LIVE_SESSION");
-  const videoUnits = units.filter((u) => u.type === "VIDEO");
-  const assignmentUnits = units.filter((u) => u.type === "FILE_ASSIGNMENT");
-  const hasLive = liveUnits.length > 0;
-  const hasVideo = videoUnits.length > 0;
-  const hasAssignments = assignmentUnits.length > 0;
-
-  // Graded hands-on hybrid (e.g. Advanced Datapilot 10 for SAPS): the exercises
-  // are mandatory, and the training itself is satisfied by finishing the ENTIRE
-  // on-demand video track OR attending EVERY live date. Notes and the
-  // certificate placeholder are not required.
-  if (hasLive && hasVideo && hasAssignments) {
-    const finishedAllVideos = videoUnits.every((u) => done.has(u.id));
-    const attendedAllLive = liveUnits.every((u) => done.has(u.id));
-    const passedAllExercises = assignmentUnits.every((u) => done.has(u.id));
-    return (finishedAllVideos || attendedAllLive) && passedAllExercises;
-  }
-
-  const isHybrid = hasLive && hasVideo;
-
-  if (isHybrid) {
-    const attendedLive = liveUnits.some((u) => done.has(u.id));
-    const finishedAllVideos = videoUnits.every((u) => done.has(u.id));
-    return attendedLive || finishedAllVideos;
-  }
-
-  // Standard: every unit must be complete.
-  return units.every((u) => done.has(u.id));
+  return courseProgress(allUnits, done).complete;
 }
 
 /**

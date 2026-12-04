@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import type { Prisma, UnitType } from "@/generated/prisma";
+import { courseProgress, liveSessionEnded, type CourseProgress } from "@/lib/completion";
 
 /**
  * Course loaded with ordered sections + units, plus a per-user progress map
@@ -48,26 +49,19 @@ export async function progressMap(
 }
 
 /**
- * True when a LIVE_SESSION unit's scheduled end time is in the past (plus a
- * small grace). Passed sessions are "archived": hidden from the learner-facing
- * curriculum and excluded from required-progress math, but the Unit and its
- * `startsAt` stay in the database so time-on-course metrics and the
- * "new enrollees since last live session" anchor keep working.
+ * Passed live sessions are "archived": hidden from the learner-facing
+ * curriculum, but the Unit and its `startsAt` stay in the database so
+ * time-on-course metrics and reminder anchors keep working.
  */
-export function liveSessionEnded(
-  unit: { type: UnitType; data: unknown },
-  now: Date = new Date(),
-  graceHours = 3
-): boolean {
-  if (unit.type !== "LIVE_SESSION") return false;
-  const d = unitData(unit);
-  const raw = typeof d.startsAt === "string" ? d.startsAt : "";
-  if (!raw) return false;
-  const start = new Date(raw);
-  if (Number.isNaN(start.getTime())) return false;
-  const durMin = typeof d.durationMin === "number" ? d.durationMin : 60;
-  const end = start.getTime() + durMin * 60_000 + graceHours * 3_600_000;
-  return now.getTime() > end;
+export { liveSessionEnded };
+
+/** Progress + completion using the course's completion model (see completion.ts). */
+export function loadedCourseProgress(
+  course: LoadedCourse,
+  completed: Set<string>,
+  now: Date = new Date()
+): CourseProgress {
+  return courseProgress(flattenUnits(course), completed, now);
 }
 
 export function percentComplete(
@@ -75,17 +69,7 @@ export function percentComplete(
   completed: Set<string>,
   now: Date = new Date()
 ): number {
-  // OPTIONAL units (recommended-viewing bonus content) are excluded from the
-  // progress math, so a learner reaches 100% — and unlocks the certificate —
-  // without having to watch them. Passed live sessions are likewise excluded:
-  // a learner who missed (or was enrolled after) a live class must never be
-  // blocked from completing the course by an event they can no longer attend.
-  const units = flattenUnits(course).filter(
-    (u) => u.completionRule !== "OPTIONAL" && !liveSessionEnded(u, now)
-  );
-  if (units.length === 0) return 0;
-  const doneRequired = units.filter((u) => completed.has(u.id)).length;
-  return Math.round((doneRequired / units.length) * 100);
+  return loadedCourseProgress(course, completed, now).pct;
 }
 
 /** Prev/next unit ids for player navigation. */

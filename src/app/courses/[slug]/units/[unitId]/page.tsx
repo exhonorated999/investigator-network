@@ -16,7 +16,7 @@ import {
   loadCourseBySlug,
   flattenUnits,
   progressMap,
-  percentComplete,
+  loadedCourseProgress,
   neighbors,
   UNIT_ICON,
 } from "@/lib/course";
@@ -56,10 +56,12 @@ export default async function CoursePlayer({
   if (!current) notFound();
 
   const completed = await progressMap(user.id, course);
-  const pct = percentComplete(course, completed);
+  const progress = loadedCourseProgress(course, completed);
+  const pct = progress.pct;
   const { prevId, nextId, index, total } = neighbors(course, unitId);
   const isDone = completed.has(unitId);
-  const doneCount = completed.size;
+  const doneCount = progress.done;
+  const progressTotal = progress.total;
 
   // Interactive blocks in a NOTES unit record per-learner answers, and can be
   // marked required — in which case they gate completion. Load that state here
@@ -126,7 +128,7 @@ export default async function CoursePlayer({
         <div className="border-b border-border px-4 py-3">
           <div className="mb-2 flex items-baseline justify-between">
             <span className="font-mono text-[11px] text-muted">
-              {doneCount}/{total} units
+              {doneCount}/{progressTotal} units
             </span>
             <span className="font-display text-lg font-bold text-accent-bright">
               {pct}%

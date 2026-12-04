@@ -8,10 +8,11 @@ import {
   loadCourseBySlug,
   flattenUnits,
   progressMap,
-  percentComplete,
+  loadedCourseProgress,
   liveSessionEnded,
   UNIT_ICON,
 } from "@/lib/course";
+import { maybeIssueCertificate } from "@/lib/certificate";
 import { UNIT_LABEL } from "@/lib/units";
 import { CourseForum } from "@/components/course-forum";
 import { loadQuestions } from "@/lib/course-forum";
@@ -89,23 +90,24 @@ export default async function CourseOverview({
 
   const completed = enrollment ? await progressMap(user.id, course) : new Set<string>();
   const now = new Date();
-  const pct = percentComplete(course, completed, now);
+  const progress = loadedCourseProgress(course, completed, now);
+  const pct = progress.pct;
   // Passed live sessions are archived: hidden from the curriculum below, but
   // their records stay in the DB (metrics + reminder anchors). `visibleUnits`
   // drives display + navigation numbering so there are no gaps.
   const units = flattenUnits(course).filter((u) => !liveSessionEnded(u, now));
   const firstUnit = units[0];
 
+  // Issue on view too: completion can be reached without a progress event
+  // (imported progress, rule changes, live dates added/removed), so a learner
+  // who has met the requirements always finds their certificate here.
   const certificate =
-    enrollment && pct === 100
-      ? await prisma.certificate.findUnique({
-          where: { userId_courseId: { userId: user.id, courseId: course.id } },
-        })
+    enrollment && progress.complete
+      ? await maybeIssueCertificate(user.id, course.id)
       : null;
 
-  const requiredUnits = units.filter((u) => u.completionRule !== "OPTIONAL");
-  const totalUnits = requiredUnits.length;
-  const doneCount = requiredUnits.filter((u) => completed.has(u.id)).length;
+  const totalUnits = progress.total;
+  const doneCount = progress.done;
 
   // Course forum — visible to enrolled learners and admins.
   // Courses with a Class Board (slide-out in the player) drop the overview Q&A.

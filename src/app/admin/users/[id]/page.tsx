@@ -11,6 +11,7 @@ import { RoleForm } from "./role-form";
 import { EditDetailsForm } from "./edit-details-form";
 import { loadUserStats } from "@/lib/user-stats";
 import { formatDuration } from "@/lib/user-stats-calc";
+import { courseProgress } from "@/lib/completion";
 import { UserStatsPanel } from "./user-stats-panel";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +39,11 @@ export default async function UserDetailPage({
           course: {
             include: {
               category: true,
-              sections: { include: { units: { select: { id: true } } } },
+              sections: {
+                include: {
+                  units: { select: { id: true, type: true, data: true, completionRule: true } },
+                },
+              },
             },
           },
         },
@@ -80,14 +85,15 @@ export default async function UserDetailPage({
 
   const rows = user.enrollments.map((e) => {
     const units = e.course.sections.flatMap((s) => s.units);
-    const done = units.filter((u) => completedSet.has(u.id)).length;
-    const pct = units.length ? Math.round((done / units.length) * 100) : 0;
+    const progress = courseProgress(units, completedSet);
+    const done = progress.done;
+    const pct = progress.pct;
     return {
       courseId: e.course.id,
       slug: e.course.slug,
       title: e.course.title,
       category: e.course.category?.name ?? null,
-      total: units.length,
+      total: progress.total,
       done,
       pct,
       enrolledAt: e.enrolledAt,

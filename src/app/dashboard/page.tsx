@@ -37,6 +37,7 @@ import { loadPublishedGrants } from "@/lib/grants";
 import { AddCardButton } from "@/components/widgets/add-card-button";
 import { loadCards } from "@/lib/dashboard-prefs";
 import { liveSessionEnded } from "@/lib/course";
+import { courseProgress } from "@/lib/completion";
 import { SPAN_CLASS, slotChoicesFor, canViewWidget, type SlotChoice } from "@/lib/dashboard";
 
 export const dynamic = "force-dynamic";
@@ -55,7 +56,11 @@ export default async function DashboardPage() {
           course: {
             include: {
               category: true,
-              sections: { include: { units: { select: { id: true, type: true, data: true } } } },
+              sections: {
+                include: {
+                  units: { select: { id: true, type: true, data: true, completionRule: true } },
+                },
+              },
             },
           },
         },
@@ -138,11 +143,11 @@ export default async function DashboardPage() {
   // ------------------------------------------------------------- album data
   const now = new Date();
   const enrolledAlbums: AlbumCourse[] = enrollments.map((e) => {
-    const units = e.course.sections
-      .flatMap((s) => s.units)
-      .filter((u) => !liveSessionEnded(u, now));
-    const done = units.filter((u) => completedSet.has(u.id)).length;
-    const pct = units.length ? Math.round((done / units.length) * 100) : 0;
+    const allUnits = e.course.sections.flatMap((s) => s.units);
+    const units = allUnits.filter((u) => !liveSessionEnded(u, now));
+    const progress = courseProgress(allUnits, completedSet, now);
+    const done = progress.done;
+    const pct = progress.pct;
     return {
       id: e.course.id,
       slug: e.course.slug,
@@ -150,7 +155,7 @@ export default async function DashboardPage() {
       description: e.course.description,
       category: e.course.category?.name ?? null,
       coverImage: e.course.coverImage,
-      units: units.length,
+      units: progress.total || units.length,
       done,
       pct,
       favorite: favoriteIds.has(e.course.id),
