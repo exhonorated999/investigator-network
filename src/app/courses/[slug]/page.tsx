@@ -22,6 +22,7 @@ import { PROSE_INLINE } from "@/components/blocks/prose";
 import {
   courseCheckout,
   invoiceMailto,
+  notifyMailto,
   DEFAULT_INVOICE_EMAIL,
 } from "@/lib/course-checkout";
 import { enroll } from "../actions";
@@ -125,6 +126,7 @@ export default async function CourseOverview({
   const checkout = courseCheckout(slug);
   const isPaid = course.pricing === "PAID";
   const invoiceEmail = checkout?.invoiceEmail || DEFAULT_INVOICE_EMAIL;
+  const registrationOpen = checkout?.registrationOpen !== false;
 
   // Bespoke marketing landings (Project V.I.P.E.R., FirstWave, Oversight). They
   // replace the plain header + "open for enrollment" panel; progress +
@@ -286,7 +288,27 @@ export default async function CourseOverview({
             </div>
           </div>
         ) : hasLanding ? null : course.status === "PUBLISHED" ? (
-          isPaid ? (
+          isPaid && !registrationOpen ? (
+            /* Paid but no upcoming cohort: hide pay/invoice so nobody buys a
+               seat in a class that doesn't exist yet. */
+            <div className="panel rule-top reveal reveal-2 mt-8 p-6">
+              <p className="eyebrow eyebrow-gold">Registration closed</p>
+              <p className="mt-2 max-w-xl text-muted">
+                There are no upcoming class dates scheduled for this course
+                right now. New dates will be announced soon — ask to be
+                notified and we&apos;ll reach out as soon as registration
+                opens.
+              </p>
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <a
+                  href={notifyMailto(course.title, invoiceEmail)}
+                  className="btn btn-gold"
+                >
+                  ✉ Notify me of new dates
+                </a>
+              </div>
+            </div>
+          ) : isPaid ? (
             /* Paid: no self-enroll. Purchase off-site, then an admin enrolls. */
             <div className="panel rule-top reveal reveal-2 mt-8 p-6">
               {error === "payment_required" ? (

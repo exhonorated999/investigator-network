@@ -19,6 +19,13 @@ export interface CourseCheckout {
   priceLabel?: string;
   /** One-line note under the buttons — seat limits, what's included, etc. */
   note?: string;
+  /**
+   * false = no upcoming class dates: the pay + invoice buttons are hidden and
+   * visitors get a "notify me when dates open" link instead. Flip back to true
+   * (or remove) once a new cohort is scheduled. Also deactivate the Stripe
+   * payment link itself while closed — old emails/bookmarks still reach it.
+   */
+  registrationOpen?: boolean;
 }
 
 export const DEFAULT_INVOICE_EMAIL = "justin@intellect-le.com";
@@ -32,11 +39,25 @@ const CHECKOUTS: Record<string, CourseCheckout> = {
       "Includes a lifetime Project V.I.P.E.R. license ($600 value), a 500 GB drive " +
       "with V.I.P.E.R. pre-installed and pre-registered, and access to the " +
       "Project V.I.P.E.R. course.",
+    // Closed 2026-12-10: no new class dates scheduled yet.
+    registrationOpen: false,
   },
 };
 
 export function courseCheckout(slug: string): CourseCheckout | null {
   return CHECKOUTS[slug] ?? null;
+}
+
+/** Prefilled "tell me when new dates open" mailto for a closed course. */
+export function notifyMailto(courseTitle: string, email: string): string {
+  const subject = `Notify me of new class dates — ${courseTitle}`;
+  const body =
+    `Please let me know when new class dates open for ${courseTitle}.\n\n` +
+    `Name:\nAgency:\nAgency email:\nPhone:\n`;
+  return (
+    `mailto:${email}?subject=${encodeURIComponent(subject)}` +
+    `&body=${encodeURIComponent(body)}`
+  );
 }
 
 /** Prefilled invoice-request mailto for a course. */
