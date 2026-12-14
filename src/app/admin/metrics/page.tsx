@@ -2,7 +2,8 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import type { PeriodKey } from "@/lib/analytics";
 import { PERIOD_LABEL } from "@/lib/analytics";
-import { courseTimeTotals, courseTopLearners, formatTime, certificateCounts, courseCertificates, viperRoster, VIPER_COURSE_SLUG } from "@/lib/metrics";
+import { courseTimeTotals, courseTopLearners, formatTime, certificateCounts, courseCertificates, viperRoster, evaluationRoster, VIPER_COURSE_SLUG } from "@/lib/metrics";
+import { evaluationFor } from "@/lib/evaluation-config";
 import { loadLiveTrainingReminders } from "@/lib/reminders";
 import { CopyEmails } from "../reminders/copy-emails";
 import { ViperTracker } from "./viper-tracker";
@@ -50,6 +51,11 @@ export default async function MetricsPage({
   ]);
   const showViper = selectedCourse?.slug === VIPER_COURSE_SLUG;
   const viperRows = showViper && selectedCourse ? await viperRoster(selectedCourse.id) : [];
+  // End-of-course evaluation tracking (courses with an evaluation configured).
+  const showEval = !!selectedCourse && !!evaluationFor(selectedCourse.slug);
+  const evalRows = showEval && selectedCourse ? await evaluationRoster(selectedCourse.id) : [];
+  const evalDone = evalRows.filter((r) => r.submittedAt);
+  const evalPending = evalRows.filter((r) => !r.submittedAt);
 
   // New-enrollee reminders (since the last live session) for the selected
   // course. Reuses the same source as the standalone Reminders page.
@@ -240,6 +246,96 @@ export default async function MetricsPage({
               digital: r.digital,
             }))}
           />
+        </div>
+      ) : null}
+
+      {/* Course evaluation completion — courses with an evaluation only. */}
+      {showEval && selectedCourse ? (
+        <div id="evaluations" className="mt-8">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="eyebrow eyebrow-gold">// COURSE EVALUATIONS</p>
+              <h2 className="display-sm mt-1 text-foreground">
+                {selectedCourse.title} · evaluations
+              </h2>
+              <p className="mt-1 font-mono text-[11px] text-muted">
+                {evalDone.length} of {evalRows.length} submitted · {evalPending.length} still to
+                complete
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              {evalPending.length > 0 ? (
+                <CopyEmails emails={evalPending.map((r) => r.email)} />
+              ) : null}
+              <Link
+                href={`/admin/evaluations?course=${selectedCourse.slug}`}
+                className="btn btn-ghost btn-sm"
+              >
+                View responses →
+              </Link>
+            </div>
+          </div>
+
+          <div className="mt-3 h-[6px] w-full overflow-hidden bg-[rgba(255,255,255,0.06)]">
+            <div
+              className="h-full bg-gold transition-all"
+              style={{
+                width: `${evalRows.length ? Math.round((evalDone.length / evalRows.length) * 100) : 0}%`,
+              }}
+            />
+          </div>
+
+          <div className="panel rule-top mt-3 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="border-b border-border text-left">
+                <tr>
+                  <th className="eyebrow eyebrow-muted px-4 py-3">Learner</th>
+                  <th className="eyebrow eyebrow-muted px-4 py-3">Email</th>
+                  <th className="eyebrow eyebrow-muted px-4 py-3">Evaluation</th>
+                  <th className="eyebrow eyebrow-muted px-4 py-3 text-right">Certificate</th>
+                </tr>
+              </thead>
+              <tbody>
+                {evalRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-10 text-center text-muted">
+                      No one is enrolled in this course.
+                    </td>
+                  </tr>
+                ) : (
+                  evalRows.map((r) => (
+                    <tr key={r.userId} className="border-t border-border">
+                      <td className="px-4 py-3">
+                        <span className="text-foreground">{r.name}</span>
+                        {r.agency ? (
+                          <span className="ml-2 font-mono text-[11px] text-muted">{r.agency}</span>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[12px] text-muted">{r.email}</td>
+                      <td className="px-4 py-3">
+                        {r.submittedAt ? (
+                          <span className="font-mono text-[12px] text-success">
+                            ✓ Submitted {fmtDay(r.submittedAt)}
+                          </span>
+                        ) : (
+                          <span className="border border-gold/40 bg-[rgba(244,162,97,0.08)] px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.14em] text-gold">
+                            Outstanding
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-[12px]">
+                        {r.certified ? (
+                          <span className="text-success">🏅 Issued</span>
+                        ) : (
+                          <span className="text-muted">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : null}
 

@@ -144,6 +144,50 @@ export async function viperRoster(courseId: string): Promise<ViperRow[]> {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+export interface EvaluationRosterRow {
+  userId: string;
+  name: string;
+  email: string;
+  agency: string;
+  /** When the evaluation was submitted, or null if still outstanding. */
+  submittedAt: Date | null;
+  certified: boolean;
+}
+
+/**
+ * Every enrollee on a course with whether they've submitted the end-of-course
+ * evaluation (and hold the certificate). Outstanding first, then by name.
+ */
+export async function evaluationRoster(courseId: string): Promise<EvaluationRosterRow[]> {
+  const [enrollments, evals, certs] = await Promise.all([
+    prisma.enrollment.findMany({
+      where: { courseId },
+      select: { userId: true, user: { select: { name: true, email: true, agency: true } } },
+    }),
+    prisma.courseEvaluation.findMany({
+      where: { courseId },
+      select: { userId: true, createdAt: true },
+    }),
+    prisma.certificate.findMany({ where: { courseId }, select: { userId: true } }),
+  ]);
+  const submitted = new Map(evals.map((e) => [e.userId, e.createdAt]));
+  const certified = new Set(certs.map((c) => c.userId));
+  return enrollments
+    .map((e) => ({
+      userId: e.userId,
+      name: e.user.name,
+      email: e.user.email,
+      agency: e.user.agency ?? "",
+      submittedAt: submitted.get(e.userId) ?? null,
+      certified: certified.has(e.userId),
+    }))
+    .sort(
+      (a, b) =>
+        Number(a.submittedAt !== null) - Number(b.submittedAt !== null) ||
+        a.name.localeCompare(b.name)
+    );
+}
+
 /** `3h 12m` / `48m` / `<1m`. */
 export function formatTime(seconds: number): string {
   if (seconds < 60) return "<1m";

@@ -103,6 +103,10 @@ export default async function EvaluationsPage({
       <div className="mt-5 flex flex-wrap gap-3">
         <Stat label="Responses" value={evals.length} />
         <Stat label="Enrolled" value={enrolled} />
+        <Stat
+          label="Still to complete"
+          value={Math.max(0, enrolled - evals.length)}
+        />
         <Stat label="Certificates" value={certified} />
         {yesnoStats.map((s) => (
           <Stat
@@ -114,6 +118,12 @@ export default async function EvaluationsPage({
         ))}
         <Stat label="Testimonials" value={testimonials.length} />
       </div>
+      <Link
+        href={`/admin/metrics?course=${selected.id}#evaluations`}
+        className="btn btn-ghost btn-sm mt-3"
+      >
+        Who&apos;s still outstanding →
+      </Link>
 
       {/* ------------------------------------------------------- star ratings */}
       <section className="mt-8">
