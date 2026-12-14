@@ -14,6 +14,17 @@ function formatDate(d: Date): string {
 
 type Answers = Record<string, unknown>;
 
+/** Compact column headers for the "who said what" table (full label on hover). */
+const SHORT_LABELS: Record<string, string> = {
+  overallValue: "Overall",
+  instructorKnowledge: "Instructor",
+  courseFormat: "Format",
+  viperUsefulness: "VIPER",
+  recommend: "Recommend",
+  liked: "Liked",
+  changes: "Change / add",
+};
+
 export default async function EvaluationsPage({
   searchParams,
 }: {
@@ -181,6 +192,91 @@ export default async function EvaluationsPage({
                 </p>
               </blockquote>
             ))}
+          </div>
+        )}
+      </section>
+
+      {/* ------------------------------------------------- who said what grid */}
+      <section className="mt-8" id="by-learner">
+        <p className="eyebrow">Who said what</p>
+        {evals.length === 0 ? (
+          <p className="mt-3 text-sm text-muted">No evaluations submitted yet.</p>
+        ) : (
+          <div className="panel rule-top mt-3 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="border-b border-border text-left align-bottom">
+                <tr>
+                  <th className="eyebrow eyebrow-muted px-3 py-3">Learner</th>
+                  {config.questions.map((q) => (
+                    <th
+                      key={q.id}
+                      title={q.label}
+                      className={`eyebrow eyebrow-muted px-3 py-3 ${
+                        q.kind === "text" ? "min-w-[240px]" : "whitespace-nowrap"
+                      }`}
+                    >
+                      {SHORT_LABELS[q.id] ?? q.label}
+                    </th>
+                  ))}
+                  {config.testimonial ? (
+                    <th className="eyebrow eyebrow-muted min-w-[240px] px-3 py-3">
+                      Testimonial
+                    </th>
+                  ) : null}
+                </tr>
+              </thead>
+              <tbody>
+                {evals.map((e) => {
+                  const a = answersOf(e);
+                  return (
+                    <tr key={e.id} className="border-t border-border align-top">
+                      <td className="px-3 py-3">
+                        <div className="text-foreground">{e.user.name}</div>
+                        <div className="font-mono text-[11px] text-muted">
+                          {e.user.email}
+                        </div>
+                        <div className="font-mono text-[11px] text-muted">
+                          {e.user.agency ? `${e.user.agency} · ` : ""}
+                          {formatDate(e.createdAt)}
+                        </div>
+                      </td>
+                      {config.questions.map((q) => {
+                        const v = a[q.id];
+                        if (q.kind === "stars") {
+                          const n = Number(v);
+                          return (
+                            <td key={q.id} className="whitespace-nowrap px-3 py-3 font-mono text-gold">
+                              {n >= 1 && n <= 5 ? `${n}★` : "—"}
+                            </td>
+                          );
+                        }
+                        if (q.kind === "yesno") {
+                          return (
+                            <td key={q.id} className="px-3 py-3 text-foreground">
+                              {v === true ? "Yes" : v === false ? "No" : "—"}
+                            </td>
+                          );
+                        }
+                        return (
+                          <td key={q.id} className="whitespace-pre-line px-3 py-3 text-foreground">
+                            {String(v ?? "").trim() || <span className="text-muted">—</span>}
+                          </td>
+                        );
+                      })}
+                      {config.testimonial ? (
+                        <td className="whitespace-pre-line px-3 py-3 text-foreground">
+                          {e.testimonialOk ? (
+                            e.testimonial || <span className="text-muted">—</span>
+                          ) : (
+                            <span className="text-muted">Declined</span>
+                          )}
+                        </td>
+                      ) : null}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </section>
