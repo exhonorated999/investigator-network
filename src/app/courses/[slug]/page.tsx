@@ -13,6 +13,7 @@ import {
   UNIT_ICON,
 } from "@/lib/course";
 import { maybeIssueCertificate } from "@/lib/certificate";
+import { certOnEvaluation } from "@/lib/evaluation-config";
 import { UNIT_LABEL } from "@/lib/units";
 import { CourseForum } from "@/components/course-forum";
 import { loadQuestions } from "@/lib/course-forum";
@@ -103,7 +104,7 @@ export default async function CourseOverview({
   // (imported progress, rule changes, live dates added/removed), so a learner
   // who has met the requirements always finds their certificate here.
   const certificate =
-    enrollment && progress.complete
+    enrollment && (progress.complete || certOnEvaluation(slug))
       ? await maybeIssueCertificate(user.id, course.id)
       : null;
 

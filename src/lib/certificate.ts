@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
-import { evaluationFor } from "@/lib/evaluation-config";
+import { certOnEvaluation, evaluationFor } from "@/lib/evaluation-config";
 import { courseProgress } from "@/lib/completion";
 
 /**
@@ -37,6 +37,14 @@ export async function isCourseComplete(
   userId: string,
   courseId: string
 ): Promise<boolean> {
+  // Courses whose evaluation alone earns the certificate have no unit
+  // requirement (the evaluation gate in maybeIssueCertificate still applies).
+  const course = await prisma.course.findUnique({
+    where: { id: courseId },
+    select: { slug: true },
+  });
+  if (course && certOnEvaluation(course.slug)) return true;
+
   const allUnits = await prisma.unit.findMany({
     where: { section: { courseId } },
     select: { id: true, type: true, completionRule: true, data: true },

@@ -17,10 +17,18 @@ export interface EvaluationConfig {
   questions: EvalQuestion[];
   /** Ask "would you write a short testimonial?" (Yes reveals a text box). */
   testimonial?: { label: string };
+  /**
+   * true = the evaluation alone earns the certificate: it's open to every
+   * enrolled learner as soon as they're enrolled, and submitting it issues the
+   * certificate without checking unit completion (live cohort classes where
+   * attendance isn't tracked in-app).
+   */
+  certOnSubmit?: boolean;
 }
 
 export const COURSE_EVALUATIONS: Record<string, EvaluationConfig> = {
   "cybertips-a-to-z": {
+    certOnSubmit: true,
     questions: [
       { id: "overallValue", kind: "stars", label: "Overall value of the course" },
       { id: "instructorKnowledge", kind: "stars", label: "Instructor knowledge" },
@@ -47,6 +55,11 @@ export const COURSE_EVALUATIONS: Record<string, EvaluationConfig> = {
 
 export function evaluationFor(slug: string): EvaluationConfig | null {
   return COURSE_EVALUATIONS[slug] ?? null;
+}
+
+/** True when submitting the evaluation is the only certificate requirement. */
+export function certOnEvaluation(slug: string): boolean {
+  return !!COURSE_EVALUATIONS[slug]?.certOnSubmit;
 }
 
 export const STAR_LABELS = ["Poor", "Fair", "Good", "Very good", "Excellent"];
