@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { boardKindMeta } from "@/lib/board-config";
+import { isCohortCourse } from "@/lib/course-cohorts";
 import {
   setBoardPostHidden,
   adminDeleteBoardPost,
@@ -70,6 +71,9 @@ export async function BoardModeration({ filter }: { filter: "all" | "visible" | 
                   </span>
                   <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
                     {p.course.title}
+                  </span>
+                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-gold">
+                    {p.cohort ?? (isCohortCourse(p.course.slug) ? "All cohorts" : "")}
                   </span>
                   {p.hidden ? (
                     <span className="border border-gold/40 px-2 py-0.5 font-mono text-[10px] uppercase text-gold">

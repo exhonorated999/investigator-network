@@ -10,8 +10,10 @@ import {
   progressMap,
   loadedCourseProgress,
   liveSessionEnded,
+  scopeCourse,
   UNIT_ICON,
 } from "@/lib/course";
+import { cohortLabel, isCohortCourse } from "@/lib/course-cohorts";
 import { maybeIssueCertificate } from "@/lib/certificate";
 import { certOnEvaluation } from "@/lib/evaluation-config";
 import { UNIT_LABEL } from "@/lib/units";
@@ -71,16 +73,20 @@ export default async function CourseOverview({
   const { error } = await searchParams;
   const user = await requireViewer();
 
-  const course = await loadCourseBySlug(slug);
-  if (!course) notFound();
+  const fullCourse = await loadCourseBySlug(slug);
+  if (!fullCourse) notFound();
 
   const isAdmin = user.role === "ADMIN";
   // Non-admins can only view published courses.
-  if (course.status !== "PUBLISHED" && !isAdmin) redirect("/dashboard");
+  if (fullCourse.status !== "PUBLISHED" && !isAdmin) redirect("/dashboard");
 
   const enrollment = await prisma.enrollment.findUnique({
-    where: { userId_courseId: { userId: user.id, courseId: course.id } },
+    where: { userId_courseId: { userId: user.id, courseId: fullCourse.id } },
   });
+  // Cohort courses: hide earlier classes' replays/live sessions from this
+  // learner; later classes' show as optional refreshers.
+  const course = scopeCourse(fullCourse, enrollment?.cohort, isAdmin);
+  const cohortCourse = isCohortCourse(slug);
 
   // Audience + privacy gating (admins bypass). A learner may only see a course
   // on their own side, unless they've been explicitly enrolled into it. Private
@@ -429,7 +435,11 @@ export default async function CourseOverview({
                           <span className="flex-1 text-[15px] text-foreground">
                             {u.title}
                           </span>
-                          {u.completionRule === "OPTIONAL" ? (
+                          {cohortCourse && u.cohort ? (
+                            <span className="tag-chip hidden sm:inline-flex">
+                              {cohortLabel(slug, u.cohort)}
+                            </span>
+                          ) : u.completionRule === "OPTIONAL" ? (
                             <span className="tag-chip hidden sm:inline-flex">
                               Optional
                             </span>

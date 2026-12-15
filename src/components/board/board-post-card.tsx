@@ -207,6 +207,9 @@ export function BoardPostCard({
           {meta.icon} {meta.label}
         </span>
         {postNew ? <NewFlag /> : null}
+        {viewer.isAdmin && post.cohort ? (
+          <span className="tag-chip text-[10px]">{post.cohort}</span>
+        ) : null}
         <span className="ml-auto font-mono text-[10px] text-muted" suppressHydrationWarning>
           {timeAgo(post.createdAt)}
         </span>

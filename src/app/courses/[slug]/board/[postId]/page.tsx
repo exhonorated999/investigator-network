@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireViewer } from "@/lib/viewer";
 import { boardEnabled } from "@/lib/board-config";
 import { canAccessBoard, loadBoardPost, markBoardRead } from "@/lib/board";
-import { loadCourseBySlug, flattenUnits } from "@/lib/course";
+import { loadCourseBySlug, flattenUnits, scopeCourse } from "@/lib/course";
 import { BoardPostStandalone } from "@/components/board/board-post-card";
 
 export const dynamic = "force-dynamic";
@@ -32,9 +32,15 @@ export default async function BoardPostPage({
     redirect(`/courses/${slug}`);
   }
 
-  const post = await loadBoardPost(postId, user.id);
+  const post = await loadBoardPost(postId, user.id, isAdmin);
   const full = await loadCourseBySlug(slug);
-  const firstUnit = full ? flattenUnits(full)[0] : undefined;
+  const myEnrollment = await prisma.enrollment.findUnique({
+    where: { userId_courseId: { userId: user.id, courseId: course.id } },
+    select: { cohort: true },
+  });
+  const firstUnit = full
+    ? flattenUnits(scopeCourse(full, myEnrollment?.cohort, isAdmin))[0]
+    : undefined;
   const boardHref = firstUnit
     ? `/courses/${slug}/units/${firstUnit.id}?board=${post && post.courseId === course.id ? post.id : "1"}`
     : `/courses/${slug}`;

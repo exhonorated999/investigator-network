@@ -5,7 +5,8 @@ import { requireAdmin } from "@/lib/rbac";
 import { AUDIENCE_SHORT } from "@/lib/audience";
 import type { Audience } from "@/generated/prisma";
 import { ConfirmSubmit } from "../confirm-button";
-import { adminEnrollUserMany, adminUnenrollUser } from "../actions";
+import { adminEnrollUserMany, adminSetEnrollmentCohort, adminUnenrollUser } from "../actions";
+import { cohortLabel, cohortList, scopeUnits, viewerCohort } from "@/lib/course-cohorts";
 import { PasswordResetForm } from "./password-reset-form";
 import { RoleForm } from "./role-form";
 import { EditDetailsForm } from "./edit-details-form";
@@ -41,7 +42,7 @@ export default async function UserDetailPage({
               category: true,
               sections: {
                 include: {
-                  units: { select: { id: true, type: true, data: true, completionRule: true } },
+                  units: { select: { id: true, type: true, data: true, completionRule: true, cohort: true } },
                 },
               },
             },
@@ -84,7 +85,11 @@ export default async function UserDetailPage({
     (user.role !== "ADMIN" || actorIsSuper);
 
   const rows = user.enrollments.map((e) => {
-    const units = e.course.sections.flatMap((s) => s.units);
+    const units = scopeUnits(
+      e.course.sections.flatMap((s) => s.units),
+      e.course.slug,
+      viewerCohort(e.course.slug, e.cohort)
+    );
     const progress = courseProgress(units, completedSet);
     const done = progress.done;
     const pct = progress.pct;
@@ -99,6 +104,8 @@ export default async function UserDetailPage({
       enrolledAt: e.enrolledAt,
       certified: certifiedSet.has(e.course.id),
       seconds: courseTime.get(e.course.id) ?? 0,
+      cohort: e.cohort,
+      cohorts: cohortList(e.course.slug),
     };
   });
 
@@ -270,6 +277,30 @@ export default async function UserDetailPage({
                         <div className="mt-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
                           {r.category}
                         </div>
+                      )}
+                      {r.cohorts.length > 0 && (
+                        <form action={adminSetEnrollmentCohort} className="mt-1.5 flex items-center gap-1.5">
+                          <input type="hidden" name="userId" value={user.id} />
+                          <input type="hidden" name="courseId" value={r.courseId} />
+                          <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
+                            Class
+                          </span>
+                          <select
+                            name="cohort"
+                            defaultValue={r.cohort ?? ""}
+                            className="field py-0.5 text-xs"
+                          >
+                            {r.cohort ? null : <option value="">— not set —</option>}
+                            {r.cohorts.map((c) => (
+                              <option key={c} value={c}>
+                                {cohortLabel(r.slug, c)}
+                              </option>
+                            ))}
+                          </select>
+                          <button type="submit" className="btn btn-ghost btn-sm py-0.5 text-[11px]">
+                            Save
+                          </button>
+                        </form>
                       )}
                     </td>
                     <td className="px-3 py-3">

@@ -255,6 +255,9 @@ model Unit {
   //  FILE_ASSIGNMENT -> { prompt, allowedFileTypes }
   //  CERTIFICATE     -> { templateId }
   data           Json     @default("{}")
+  /// Cohort-specific unit (live session / replay) for cohort courses.
+  /// Null = shared with every cohort (notes, bonus material).
+  cohort         String?
 
   quiz     Quiz?
   progress UnitProgress[]
@@ -282,6 +285,10 @@ model Enrollment {
   viperTracking    String?
   /// Student is using the digital download — no physical drive to ship.
   viperDigitalAt   DateTime?
+
+  /// Live-cohort class this learner belongs to ("YYYY-MM"), for courses listed
+  /// in src/lib/course-cohorts.ts. Null = not cohort-based.
+  cohort           String?
 
   @@unique([userId, courseId])
 }
@@ -757,6 +764,8 @@ model BoardPost {
   fileId         String?      @unique
   file           FileUpload?  @relation(fields: [fileId], references: [id], onDelete: SetNull)
   hidden         Boolean      @default(false)
+  /// Cohort the post belongs to (author's cohort). Null = all cohorts.
+  cohort         String?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
   /// Bumped on every reply so active threads float up.
@@ -766,6 +775,7 @@ model BoardPost {
   reads   BoardRead[]
 
   @@index([courseId, lastActivityAt])
+  @@index([courseId, cohort])
   @@index([authorId])
 }
 

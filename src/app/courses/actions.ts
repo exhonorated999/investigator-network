@@ -9,6 +9,7 @@ import { computeGate, loadInteractions } from "@/lib/interactions";
 import { saveFile } from "@/lib/storage";
 import { maybeIssueCertificate } from "@/lib/certificate";
 import { testGate } from "@/lib/gating";
+import { isCohortCourse, openCohort } from "@/lib/course-cohorts";
 
 /**
  * Ensure the acting user may record progress on a course.
@@ -71,13 +72,17 @@ export async function enroll(formData: FormData) {
   await prisma.enrollment.upsert({
     where: { userId_courseId: { userId, courseId: course.id } },
     update: {},
-    create: { userId, courseId: course.id },
+    create: { userId, courseId: course.id, cohort: openCohort(slug) },
   });
 
   revalidatePath("/dashboard");
   revalidatePath(`/courses/${slug}`);
 
-  const firstUnit = course.sections.flatMap((s) => s.units)[0];
+  // Cohort courses: the first unit may belong to another class — land on the
+  // (cohort-scoped) overview instead.
+  const firstUnit = isCohortCourse(slug)
+    ? undefined
+    : course.sections.flatMap((s) => s.units)[0];
   if (firstUnit) redirect(`/courses/${slug}/units/${firstUnit.id}`);
   redirect(`/courses/${slug}`);
 }

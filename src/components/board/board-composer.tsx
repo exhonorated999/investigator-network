@@ -18,13 +18,17 @@ const INITIAL: BoardActionState = { ok: false, error: null };
 export function BoardComposer({
   slug,
   defaults,
+  cohorts,
   onDone,
 }: {
   slug: string;
   defaults: { name: string; agency: string };
+  /** Staff only, cohort courses: who the post is for ("" = all cohorts). */
+  cohorts?: { value: string; label: string }[];
   onDone: () => void;
 }) {
   const router = useRouter();
+  const [cohort, setCohort] = useState("");
   const [kind, setKind] = useState<BoardKind>("INTRO");
   const [title, setTitle] = useState(defaults.name);
   const [agency, setAgency] = useState(defaults.agency);
@@ -70,6 +74,25 @@ export function BoardComposer({
     <form action={action} className="panel space-y-3 p-4">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="kind" value={kind} />
+
+      {cohorts && cohorts.length > 0 ? (
+        <label className="block">
+          <span className="eyebrow eyebrow-muted text-[10px]">Visible to</span>
+          <select
+            name="cohort"
+            className="field mt-1 w-full text-sm"
+            value={cohort}
+            onChange={(e) => setCohort(e.target.value)}
+          >
+            <option value="">All cohorts (course-wide)</option>
+            {cohorts.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label} only
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
 
       <div className="flex flex-wrap gap-1.5">
         {BOARD_KINDS.map((k) => (

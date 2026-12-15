@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import type { Prisma, UnitType } from "@/generated/prisma";
 import { courseProgress, liveSessionEnded, type CourseProgress } from "@/lib/completion";
+import { isCohortCourse, scopeUnits, viewerCohort } from "@/lib/course-cohorts";
 
 /**
  * Course loaded with ordered sections + units, plus a per-user progress map
@@ -32,6 +33,26 @@ export async function loadCourseBySlug(slug: string): Promise<LoadedCourse | nul
 /** Flat ordered list of units across all sections. */
 export function flattenUnits(course: LoadedCourse): LoadedUnit[] {
   return course.sections.flatMap((s) => s.units);
+}
+
+/**
+ * Scope a loaded course to one viewer for cohort courses (see course-cohorts.ts):
+ * hides earlier cohorts' units and marks later cohorts' units OPTIONAL.
+ * Sections left with no units are dropped. Non-cohort courses pass through.
+ */
+export function scopeCourse(
+  course: LoadedCourse,
+  enrollmentCohort: string | null | undefined,
+  isAdmin = false
+): LoadedCourse {
+  if (!isCohortCourse(course.slug)) return course;
+  const viewer = viewerCohort(course.slug, enrollmentCohort);
+  return {
+    ...course,
+    sections: course.sections
+      .map((s) => ({ ...s, units: scopeUnits(s.units, course.slug, viewer, isAdmin) }))
+      .filter((s) => s.units.length > 0 || isAdmin),
+  };
 }
 
 /** Map unitId -> COMPLETE for a given user across the course's units. */

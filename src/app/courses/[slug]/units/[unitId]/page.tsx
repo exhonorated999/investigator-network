@@ -18,6 +18,7 @@ import {
   progressMap,
   loadedCourseProgress,
   neighbors,
+  scopeCourse,
   UNIT_ICON,
 } from "@/lib/course";
 import { setUnitComplete } from "../../../actions";
@@ -41,16 +42,18 @@ export default async function CoursePlayer({
   const user = await requireViewer();
   const isAdmin = user.role === "ADMIN";
 
-  const course = await loadCourseBySlug(slug);
-  if (!course) notFound();
-  if (course.status !== "PUBLISHED" && !isAdmin) redirect("/dashboard");
+  const fullCourse = await loadCourseBySlug(slug);
+  if (!fullCourse) notFound();
+  if (fullCourse.status !== "PUBLISHED" && !isAdmin) redirect("/dashboard");
 
   const enrollment = await prisma.enrollment.findUnique({
-    where: { userId_courseId: { userId: user.id, courseId: course.id } },
+    where: { userId_courseId: { userId: user.id, courseId: fullCourse.id } },
   });
   // Admins can preview without enrolling; learners must enroll first.
   if (!enrollment && !isAdmin) redirect(`/courses/${slug}`);
 
+  // Cohort courses: earlier classes' units are hidden (404 on direct URL).
+  const course = scopeCourse(fullCourse, enrollment?.cohort, isAdmin);
   const units = flattenUnits(course);
   const current = units.find((u) => u.id === unitId);
   if (!current) notFound();
@@ -108,7 +111,7 @@ export default async function CoursePlayer({
 
   // Class board (slide-out from the outline).
   const boardOn = boardEnabled(slug);
-  const boardPosts = boardOn ? await loadBoard(course.id, user.id) : [];
+  const boardPosts = boardOn ? await loadBoard(course.id, user.id, isAdmin) : [];
 
   return (
     <div className="min-h-screen md:grid md:grid-cols-[320px_1fr]">

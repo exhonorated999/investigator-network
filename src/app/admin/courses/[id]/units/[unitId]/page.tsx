@@ -11,7 +11,8 @@ import {
 import { parseEmbedRef, embedLabel } from "@/lib/embed";
 import { readNotesDoc } from "@/lib/blocks";
 import { NotesEditor } from "@/components/editor/notes-editor";
-import { updateUnit, deleteUnit } from "../../../actions";
+import { updateUnit, deleteUnit, setUnitCohort } from "../../../actions";
+import { cohortLabel, cohortList } from "@/lib/course-cohorts";
 import { sendLiveSessionReminders } from "../../../actions";
 import { ensureQuiz } from "../../../quiz-actions";
 import { QuizBuilder } from "@/components/quiz-builder";
@@ -28,6 +29,12 @@ export default async function UnitEditor({
   const { id: courseId, unitId } = await params;
   const unit = await prisma.unit.findUnique({ where: { id: unitId } });
   if (!unit) notFound();
+  const courseRow = await prisma.course.findUnique({
+    where: { id: courseId },
+    select: { slug: true },
+  });
+  const courseSlug = courseRow?.slug ?? "";
+  const cohorts = cohortList(courseSlug);
 
   // For QUIZ units, ensure a Quiz exists and load its questions/choices.
   let quiz = null;
@@ -69,6 +76,33 @@ export default async function UnitEditor({
           {UNIT_LABEL[unit.type]}
         </span>
       </div>
+
+      {cohorts.length > 0 ? (
+        <form
+          action={setUnitCohort}
+          className="panel mt-4 flex max-w-3xl flex-wrap items-center gap-3 px-4 py-3"
+        >
+          <input type="hidden" name="id" value={unit.id} />
+          <input type="hidden" name="courseId" value={courseId} />
+          <span className="eyebrow eyebrow-muted">Visible to</span>
+          <select name="cohort" defaultValue={unit.cohort ?? ""} className="field text-sm">
+            <option value="">Every class (shared — notes, bonus material)</option>
+            {cohorts.map((c) => (
+              <option key={c} value={c}>
+                {cohortLabel(courseSlug, c)} + later classes
+              </option>
+            ))}
+          </select>
+          <button type="submit" className="btn btn-ghost btn-sm">
+            Save
+          </button>
+          <p className="w-full text-xs text-muted">
+            Class-specific units (live sessions, replays) are hidden from students
+            who enrolled in a later class and never count toward earlier
+            classes&apos; progress or certificates.
+          </p>
+        </form>
+      ) : null}
 
       <form action={updateUnit} className="mt-6 grid max-w-3xl gap-4">
         <input type="hidden" name="id" value={unit.id} />

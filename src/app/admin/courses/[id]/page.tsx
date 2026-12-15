@@ -361,6 +361,9 @@ export default async function CourseEditor({
                         {unit.title}
                       </span>
                       <span className="shrink-0 font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
+                        {unit.cohort ? (
+                          <span className="mr-2 text-gold">{unit.cohort}</span>
+                        ) : null}
                         {UNIT_LABEL[unit.type]}
                       </span>
                     </Link>

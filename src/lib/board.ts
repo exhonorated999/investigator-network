@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { BOARD_COURSES } from "@/lib/board-config";
+import { isCohortCourse, postVisible, viewerCohort } from "@/lib/course-cohorts";
 
 /**
  * Class board loaders + unread rules.
@@ -40,6 +41,8 @@ export interface BoardPostView {
   newReplies: number;
   /** Counts toward the viewer's unread badge. */
   unread: boolean;
+  /** Cohort the post belongs to (null = all cohorts / non-cohort course). */
+  cohort: string | null;
 }
 
 const POST_INCLUDE = (userId: string) =>
@@ -105,26 +108,60 @@ function toView(p: RawPost, userId: string): BoardPostView {
     isNew,
     newReplies,
     unread: isNew || newReplies > 0,
+    cohort: p.cohort,
   };
+}
+
+/**
+ * Cohort the viewer's board is scoped to, or `undefined` = no scoping (admin
+ * or non-cohort course). Learners see shared (null) posts + their own cohort.
+ */
+export async function boardViewerCohort(
+  courseId: string,
+  userId: string,
+  isAdmin: boolean
+): Promise<string | null | undefined> {
+  if (isAdmin) return undefined;
+  const course = await prisma.course.findUnique({
+    where: { id: courseId },
+    select: { slug: true },
+  });
+  if (!course || !isCohortCourse(course.slug)) return undefined;
+  const e = await prisma.enrollment.findUnique({
+    where: { userId_courseId: { userId, courseId } },
+    select: { cohort: true },
+  });
+  return viewerCohort(course.slug, e?.cohort);
+}
+
+function cohortWhere(cohort: string | null | undefined): object {
+  if (cohort === undefined) return {};
+  return { OR: [{ cohort: null }, { cohort }] };
 }
 
 /** Every visible post on one course's board, most recently active first. */
 export async function loadBoard(
   courseId: string,
-  userId: string
+  userId: string,
+  isAdmin = false
 ): Promise<BoardPostView[]> {
-  const posts = await rawPosts({ courseId }, userId);
+  const cohort = await boardViewerCohort(courseId, userId, isAdmin);
+  const posts = await rawPosts({ courseId, ...cohortWhere(cohort) }, userId);
   return posts.map((p) => toView(p, userId));
 }
 
-/** One post (visible), or null. */
+/** One post (visible to this viewer), or null. */
 export async function loadBoardPost(
   postId: string,
-  userId: string
+  userId: string,
+  isAdmin = false
 ): Promise<(BoardPostView & { courseId: string }) | null> {
   const posts = await rawPosts({ id: postId }, userId);
   const p = posts[0];
-  return p ? { ...toView(p, userId), courseId: p.courseId } : null;
+  if (!p) return null;
+  const cohort = await boardViewerCohort(p.courseId, userId, isAdmin);
+  if (!postVisible(p.cohort, cohort ?? null, cohort === undefined)) return null;
+  return { ...toView(p, userId), courseId: p.courseId };
 }
 
 /** Enrolled learners and admins may read and post. */
@@ -191,12 +228,25 @@ export async function loadBoardAlerts(
     take: 200,
     include: {
       ...POST_INCLUDE(userId),
-      course: { select: { slug: true, title: true } },
+      course: { select: { id: true, slug: true, title: true } },
     },
   });
 
+  // Learner's cohort per cohort-course (admins see every cohort).
+  const myCohort = new Map<string, string | null>();
+  if (!isAdmin) {
+    const ens = await prisma.enrollment.findMany({
+      where: { userId, course: { slug: { in: slugs } } },
+      select: { courseId: true, cohort: true, course: { select: { slug: true } } },
+    });
+    for (const e of ens) myCohort.set(e.courseId, viewerCohort(e.course.slug, e.cohort));
+  }
+
   const out: BoardAlert[] = [];
   for (const p of posts) {
+    if (!isAdmin && isCohortCourse(p.course.slug)) {
+      if (!postVisible(p.cohort, myCohort.get(p.course.id) ?? null)) continue;
+    }
     const v = toView(p, userId);
     if (!v.unread) continue;
     const titleText = p.title?.trim() || p.body.trim().slice(0, 80);

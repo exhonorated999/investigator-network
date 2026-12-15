@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/rbac";
 import { saveFile } from "@/lib/storage";
-import { canAccessBoard, markBoardRead } from "@/lib/board";
+import { boardViewerCohort, canAccessBoard, markBoardRead } from "@/lib/board";
+import { cohortList, isCohortCourse, postVisible } from "@/lib/course-cohorts";
 import { sendBoardReplyEmail } from "@/lib/email";
 import {
   boardEnabled,
@@ -121,6 +122,18 @@ export async function createBoardPost(
     fileId = row.id;
   }
 
+  // Cohort courses: learners post to their own class; staff pick a class or
+  // "All cohorts" (empty) for course-wide news.
+  let cohort: string | null = null;
+  if (isCohortCourse(slug)) {
+    if (user.role === "ADMIN") {
+      const raw = String(formData.get("cohort") || "");
+      cohort = cohortList(slug).includes(raw) ? raw : null;
+    } else {
+      cohort = (await boardViewerCohort(course.id, user.id, false)) ?? null;
+    }
+  }
+
   const post = await prisma.boardPost.create({
     data: {
       courseId: course.id,
@@ -132,6 +145,7 @@ export async function createBoardPost(
       agency: kind === "INTRO" ? agency : null,
       contactEmail: kind === "INTRO" ? contactEmail : null,
       fileId,
+      cohort,
     },
   });
   // The author has obviously seen their own post — start their read marker
@@ -161,6 +175,12 @@ export async function createBoardReply(
   if (!post || post.hidden) return { ok: false, error: "That post is no longer available." };
   if (!(await canAccessBoard(user.id, user.role, post.courseId))) {
     return { ok: false, error: "You must be enrolled to reply." };
+  }
+  if (user.role !== "ADMIN") {
+    const mine = await boardViewerCohort(post.courseId, user.id, false);
+    if (mine !== undefined && !postVisible(post.cohort, mine)) {
+      return { ok: false, error: "That post is no longer available." };
+    }
   }
 
   const reply = await prisma.boardReply.create({

@@ -10,6 +10,7 @@ import { parseVideoInput, type VideoProvider } from "@/lib/video";
 import { parseEmbedInput } from "@/lib/embed";
 import { sendLiveSessionReminder } from "@/lib/email";
 import { saveFile } from "@/lib/storage";
+import { cohortList, openCohort } from "@/lib/course-cohorts";
 import type { UnitType, Prisma, Audience } from "@/generated/prisma";
 
 /**
@@ -257,6 +258,17 @@ export async function addUnit(formData: FormData) {
   const title = String(formData.get("title") || "").trim() || "Untitled unit";
   const count = await prisma.unit.count({ where: { sectionId } });
 
+  // Cohort courses: new live sessions / replays belong to the open class by
+  // default (shared material like notes stays visible to every class).
+  const courseRow = await prisma.course.findUnique({
+    where: { id: courseId },
+    select: { slug: true },
+  });
+  const cohort =
+    courseRow && (type === "LIVE_SESSION" || type === "VIDEO")
+      ? openCohort(courseRow.slug)
+      : null;
+
   const unit = await prisma.unit.create({
     data: {
       sectionId,
@@ -264,6 +276,7 @@ export async function addUnit(formData: FormData) {
       type,
       order: count,
       data: defaultUnitData(type) as Prisma.InputJsonObject,
+      cohort,
     },
   });
 
@@ -342,6 +355,26 @@ export async function updateUnit(formData: FormData) {
     data: { title: title || unit.title, data: data as Prisma.InputJsonObject },
   });
 
+  revalidatePath(`/admin/courses/${courseId}`);
+  revalidatePath(`/admin/courses/${courseId}/units/${id}`);
+}
+
+/** Cohort courses: tag a unit as shared ("") or belonging to one class. */
+export async function setUnitCohort(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get("id") || "");
+  const courseId = String(formData.get("courseId") || "");
+  const raw = String(formData.get("cohort") || "");
+  const course = await prisma.course.findUnique({
+    where: { id: courseId },
+    select: { slug: true },
+  });
+  if (!id || !course) return;
+  const cohort = raw && cohortList(course.slug).includes(raw) ? raw : null;
+  await prisma.unit.updateMany({
+    where: { id, section: { courseId } },
+    data: { cohort },
+  });
   revalidatePath(`/admin/courses/${courseId}`);
   revalidatePath(`/admin/courses/${courseId}/units/${id}`);
 }

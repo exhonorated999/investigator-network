@@ -7,6 +7,7 @@ import { BOARD_KINDS } from "@/lib/board-config";
 import { markBoardViewed } from "@/app/courses/[slug]/board/actions";
 import { BoardPostCard } from "./board-post-card";
 import { BoardComposer } from "./board-composer";
+import { cohortLabel, cohortList } from "@/lib/course-cohorts";
 
 function unreadIds(posts: BoardPostView[]): string[] {
   const out: string[] = [];
@@ -203,6 +204,11 @@ export function BoardPanel({
             <BoardComposer
               slug={slug}
               defaults={{ name: viewer.name, agency: viewer.agency }}
+              cohorts={
+                viewer.isAdmin
+                  ? cohortList(slug).map((c) => ({ value: c, label: cohortLabel(slug, c) }))
+                  : undefined
+              }
               onDone={closeComposer}
             />
           ) : null}

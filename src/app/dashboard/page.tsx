@@ -38,6 +38,7 @@ import { AddCardButton } from "@/components/widgets/add-card-button";
 import { loadCards } from "@/lib/dashboard-prefs";
 import { liveSessionEnded } from "@/lib/course";
 import { courseProgress } from "@/lib/completion";
+import { scopeUnits, viewerCohort } from "@/lib/course-cohorts";
 import { SPAN_CLASS, slotChoicesFor, canViewWidget, type SlotChoice } from "@/lib/dashboard";
 
 export const dynamic = "force-dynamic";
@@ -58,7 +59,7 @@ export default async function DashboardPage() {
               category: true,
               sections: {
                 include: {
-                  units: { select: { id: true, type: true, data: true, completionRule: true } },
+                  units: { select: { id: true, type: true, data: true, completionRule: true, cohort: true } },
                 },
               },
             },
@@ -143,7 +144,12 @@ export default async function DashboardPage() {
   // ------------------------------------------------------------- album data
   const now = new Date();
   const enrolledAlbums: AlbumCourse[] = enrollments.map((e) => {
-    const allUnits = e.course.sections.flatMap((s) => s.units);
+    const allUnits = scopeUnits(
+      e.course.sections.flatMap((s) => s.units),
+      e.course.slug,
+      viewerCohort(e.course.slug, e.cohort),
+      isAdmin
+    );
     const units = allUnits.filter((u) => !liveSessionEnded(u, now));
     const progress = courseProgress(allUnits, completedSet, now);
     const done = progress.done;

@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { certOnEvaluation, evaluationFor } from "@/lib/evaluation-config";
 import { courseProgress } from "@/lib/completion";
+import { isCohortCourse, scopeUnits, viewerCohort } from "@/lib/course-cohorts";
 
 /**
  * Certificate issuance. Issuance is idempotent (unique userId+courseId).
@@ -45,10 +46,22 @@ export async function isCourseComplete(
   });
   if (course && certOnEvaluation(course.slug)) return true;
 
-  const allUnits = await prisma.unit.findMany({
+  const rawUnits = await prisma.unit.findMany({
     where: { section: { courseId } },
-    select: { id: true, type: true, completionRule: true, data: true },
+    select: { id: true, type: true, completionRule: true, data: true, cohort: true },
   });
+  // Cohort courses: only shared + own-class units count (later classes'
+  // sessions never change a past learner's completion).
+  const enr =
+    course && isCohortCourse(course.slug)
+      ? await prisma.enrollment.findUnique({
+          where: { userId_courseId: { userId, courseId } },
+          select: { cohort: true },
+        })
+      : null;
+  const allUnits = course
+    ? scopeUnits(rawUnits, course.slug, viewerCohort(course.slug, enr?.cohort))
+    : rawUnits;
   if (allUnits.length === 0) return false;
 
   const completeRows = await prisma.unitProgress.findMany({

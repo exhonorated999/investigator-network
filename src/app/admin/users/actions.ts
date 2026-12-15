@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/rbac";
 import { hashPassword } from "@/lib/password";
 import { sendApprovalEmail, sendDenialEmail } from "@/lib/email";
+import { cohortList, openCohort } from "@/lib/course-cohorts";
 
 function refresh() {
   revalidatePath("/admin/users");
@@ -87,11 +88,15 @@ export async function createUser(
   if (courseIds.length) {
     const valid = await prisma.course.findMany({
       where: { id: { in: courseIds } },
-      select: { id: true },
+      select: { id: true, slug: true },
     });
     if (valid.length) {
       const res = await prisma.enrollment.createMany({
-        data: valid.map((c) => ({ userId: created.id, courseId: c.id })),
+        data: valid.map((c) => ({
+          userId: created.id,
+          courseId: c.id,
+          cohort: openCohort(c.slug),
+        })),
         skipDuplicates: true,
       });
       enrolledCount = res.count;
@@ -341,14 +346,14 @@ export async function adminEnrollUser(formData: FormData) {
 
   const course = await prisma.course.findUnique({
     where: { id: courseId },
-    select: { id: true },
+    select: { id: true, slug: true },
   });
   if (!course) return;
 
   await prisma.enrollment.upsert({
     where: { userId_courseId: { userId, courseId } },
     update: {},
-    create: { userId, courseId },
+    create: { userId, courseId, cohort: openCohort(course.slug) },
   });
   revalidatePath(`/admin/users/${userId}`);
   refresh();
@@ -366,17 +371,36 @@ export async function adminEnrollUserMany(formData: FormData) {
 
   const valid = await prisma.course.findMany({
     where: { id: { in: courseIds } },
-    select: { id: true },
+    select: { id: true, slug: true },
   });
   if (valid.length === 0) return;
 
   await prisma.enrollment.createMany({
-    data: valid.map((c) => ({ userId, courseId: c.id })),
+    data: valid.map((c) => ({ userId, courseId: c.id, cohort: openCohort(c.slug) })),
     skipDuplicates: true,
   });
   revalidatePath(`/admin/users/${userId}`);
   refresh();
 }
+/** Move an enrolled learner to another cohort (cohort courses only). */
+export async function adminSetEnrollmentCohort(formData: FormData) {
+  await requireAdmin();
+  const userId = String(formData.get("userId") || "");
+  const courseId = String(formData.get("courseId") || "");
+  const cohort = String(formData.get("cohort") || "");
+  if (!userId || !courseId) return;
+  const course = await prisma.course.findUnique({
+    where: { id: courseId },
+    select: { slug: true },
+  });
+  if (!course || !cohortList(course.slug).includes(cohort)) return;
+  await prisma.enrollment.updateMany({
+    where: { userId, courseId },
+    data: { cohort },
+  });
+  revalidatePath(`/admin/users/${userId}`);
+}
+
 export async function adminUnenrollUser(formData: FormData) {
   await requireAdmin();
   const userId = String(formData.get("userId"));
